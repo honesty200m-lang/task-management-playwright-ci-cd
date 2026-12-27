@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Task Management | Practice Portal</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: Arial, sans-serif; background: #f4f6fa; color: #202938; }
+    header { background: #172b4d; color: white; padding: 20px 5%; }
+    header h1 { margin: 0; font-size: 22px; }
+    main { max-width: 1050px; margin: 32px auto; padding: 0 20px; }
+    .panel { background: white; border: 1px solid #e1e6ef; border-radius: 10px; padding: 24px; margin-bottom: 20px; box-shadow: 0 3px 12px #172b4d0a; }
+    h2 { margin-top: 0; font-size: 19px; }
+    label { display: block; font-size: 13px; font-weight: bold; margin: 12px 0 6px; }
+    input, select { width: 100%; padding: 10px; border: 1px solid #cbd3df; border-radius: 6px; font-size: 14px; }
+    button { border: 0; border-radius: 6px; padding: 10px 15px; cursor: pointer; background: #2459a6; color: white; font-weight: bold; margin-top: 14px; }
+    button.secondary { background: #e8edf5; color: #25364d; }
+    button.danger { background: #b83232; }
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr auto; gap: 12px; align-items: end; }
+    .form-grid button { margin: 0; height: 38px; }
+    .toolbar { display: grid; grid-template-columns: 1fr 220px; gap: 12px; margin: 16px 0; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { padding: 12px 10px; border-bottom: 1px solid #e8ecf2; text-align: left; font-size: 14px; }
+    th { color: #58677d; background: #f8f9fb; }
+    .status { display: inline-block; padding: 5px 9px; border-radius: 20px; font-size: 12px; background: #fff2d5; color: #805500; }
+    .status.completed { background: #e0f5e9; color: #17683b; }
+    .actions { white-space: nowrap; }
+    .actions button { margin: 0 4px 0 0; padding: 7px 9px; font-size: 12px; }
+    #message { min-height: 20px; margin-top: 10px; font-size: 13px; color: #b83232; }
+    #app-section { display: none; }
+    #login-section { max-width: 420px; margin: 50px auto; }
+    .hint { color: #66758a; font-size: 12px; margin-top: 12px; }
+    @media (max-width: 700px) { .form-grid, .toolbar { grid-template-columns: 1fr; } table { font-size: 12px; } th, td { padding: 8px 5px; } }
+  </style>
+</head>
+<body>
+  <header><h1>Practice Portal / Task Management</h1></header>
+  <main>
+    <section id="login-section" class="panel">
+      <h2>Sign in</h2>
+      <form id="login-form">
+        <label for="username">Email</label>
+        <input id="username" type="email" autocomplete="username" />
+        <label for="password">Password</label>
+        <input id="password" type="password" autocomplete="current-password" />
+        <button type="submit" data-testid="login-button">Sign in</button>
+      </form>
+      <p id="login-message" role="alert"></p>
+      <p class="hint">Use the dummy practice credentials configured in your .env file.</p>
+    </section>
+
+    <section id="app-section">
+      <div class="panel">
+        <h2>Task Management</h2>
+        <form id="task-form" class="form-grid">
+          <div>
+            <label for="task-title">Task title</label>
+            <input id="task-title" data-testid="task-title" placeholder="Enter task title" />
+          </div>
+          <div>
+            <label for="task-description">Description</label>
+            <input id="task-description" data-testid="task-description" placeholder="Enter description" />
+          </div>
+          <button type="submit" data-testid="add-task-button">Add task</button>
+        </form>
+        <div id="message" role="alert"></div>
+      </div>
+
+      <div class="panel">
+        <h2>Tasks</h2>
+        <div class="toolbar">
+          <input id="task-search" data-testid="task-search" placeholder="Search tasks..." />
+          <select id="status-filter" data-testid="status-filter">
+            <option value="All">All statuses</option>
+            <option value="Pending">Pending</option>
+            <option value="Completed">Completed</option>
+          </select>
+        </div>
+        <table>
+          <thead>
+            <tr><th>Task</th><th>Description</th><th>Status</th><th>Actions</th></tr>
+          </thead>
+          <tbody id="task-table-body" data-testid="task-table-body"></tbody>
+        </table>
+        <p id="empty-state" hidden>No tasks found.</p>
+        <button id="logout-button" class="secondary" type="button">Sign out</button>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    let token = '';
+    let allTasks = [];
+    const $ = selector => document.querySelector(selector);
+
+    async function api(path, options = {}) {
+      const response = await fetch(path, {
+        ...options,
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          ...(options.headers || {}),
+        },
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || 'Request failed');
+      return data;
+    }
+
+    async function loadTasks() {
+      allTasks = await api('/api/tasks');
+      renderTasks();
+    }
+
+    function renderTasks() {
+      const query = $('#task-search').value.toLowerCase();
+      const status = $('#status-filter').value;
+      const filtered = allTasks.filter(task =>
+        task.title.toLowerCase().includes(query) &&
+        (status === 'All' || task.status === status)
+      );
+      $('#task-table-body').innerHTML = '';
+      filtered.forEach(task => {
+        const row = document.createElement('tr');
+        row.dataset.taskId = task.id;
+        row.innerHTML = `
+          <td class="task-name"></td>
+          <td class="task-description"></td>
+          <td><span class="status ${task.status === 'Completed' ? 'completed' : ''}">${task.status}</span></td>
+          <td class="actions">
+            <button class="secondary toggle-task" type="button">${task.status === 'Completed' ? 'Reopen' : 'Complete'}</button>
+            <button class="danger delete-task" type="button">Delete</button>
+          </td>`;
+        row.querySelector('.task-name').textContent = task.title;
+        row.querySelector('.task-description').textContent = task.description;
+        row.querySelector('.toggle-task').addEventListener('click', async () => {
+          const nextStatus = task.status === 'Completed' ? 'Pending' : 'Completed';
+          await api(`/api/tasks/${task.id}`, { method: 'PATCH', body: JSON.stringify({ status: nextStatus }) });
+          await loadTasks();
+        });
+        row.querySelector('.delete-task').addEventListener('click', async () => {
+          await api(`/api/tasks/${task.id}`, { method: 'DELETE' });
+          await loadTasks();
+        });
+        $('#task-table-body').appendChild(row);
+      });
+      $('#empty-state').hidden = filtered.length !== 0;
+    }
+
+    $('#login-form').addEventListener('submit', async event => {
+      event.preventDefault();
+      $('#login-message').textContent = '';
+      try {
+        const result = await api('/api/login', {
+          method: 'POST',
+          body: JSON.stringify({ username: $('#username').value, password: $('#password').value }),
+        });
+        token = result.token;
+        $('#login-section').style.display = 'none';
+        $('#app-section').style.display = 'block';
+        await loadTasks();
+      } catch (error) {
+        $('#login-message').textContent = error.message;
+      }
+    });
+
+    $('#task-form').addEventListener('submit', async event => {
+      event.preventDefault();
+      $('#message').textContent = '';
+      try {
+        await api('/api/tasks', {
+          method: 'POST',
+          body: JSON.stringify({ title: $('#task-title').value, description: $('#task-description').value }),
+        });
+        $('#task-form').reset();
+        await loadTasks();
+      } catch (error) {
+        $('#message').textContent = error.message;
+      }
+    });
+
+    $('#task-search').addEventListener('input', renderTasks);
+    $('#status-filter').addEventListener('change', renderTasks);
+    $('#logout-button').addEventListener('click', () => {
+      token = '';
+      $('#app-section').style.display = 'none';
+      $('#login-section').style.display = 'block';
+      $('#login-form').reset();
+    });
+  </script>
+</body>
+</html>

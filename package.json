@@ -1,0 +1,15 @@
+{
+  "name": "task-management-playwright-practice",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "start": "node app/server.js",
+    "test": "playwright test",
+    "test:chromium": "playwright test --project=chromium --workers=1",
+    "test:headed": "playwright test --project=chromium --workers=1 --headed"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "dotenv": "^17.2.3"
+  }
+}
